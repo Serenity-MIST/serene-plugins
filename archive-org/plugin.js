@@ -38,13 +38,42 @@ function itemArtwork(identifier) {
   return [{ url: `https://archive.org/services/img/${identifier}` }];
 }
 
+// Song titles from other providers carry tags like "(2013 Remaster)" or
+// "- Live at ..." that concert recordings never have.
+function cleanSongTitle(title) {
+  return String(title)
+    .replace(/\s*[([][^)\]]*(remaster|live|version|edit|mix|mono|stereo|demo|take|recorded)[^)\]]*[)\]]/gi, "")
+    .replace(/\s+-\s+.*(remaster|live|version|edit|mix).*$/i, "")
+    .trim();
+}
+
+// Lowercase letters and digits only, so "Fire On the Mountain" matches
+// "fire on the mountain >".
+function norm(s) {
+  return String(s ?? "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+// Archive search syntax: quote a phrase, dropping characters it treats specially.
+function phrase(s) {
+  return `"${String(s).replace(/["\\():[\]{}^~*?!+-]/g, " ").replace(/\s+/g, " ").trim()}"`;
+}
+
+// Items expanded per song search. Each costs one metadata request.
+const EXPAND_ITEMS = 5;
+
 export async function search(query) {
   const text = query.text ?? [query.title, query.artist].filter(Boolean).join(" ");
   const out = {};
   if (!text) return out;
   const collection = String(host.settings.collection || "etree");
+  // A song lookup (the core asking "who can play this?") sends title and artist.
+  // Search for concerts by that artist whose setlist mentions the song.
+  const song = query.title ? cleanSongTitle(query.title) : "";
+  const terms = song
+    ? [phrase(song), query.artist ? `creator:(${phrase(query.artist)})` : ""].filter(Boolean).join(" AND ")
+    : `(${text})`;
   // The Live Music Archive files its concerts as mediatype "etree", not "audio".
-  const q = `(${text}) AND mediatype:(audio OR etree) AND collection:${collection}`;
+  const q = `${terms} AND mediatype:(audio OR etree) AND collection:${collection}`;
   const rows = Math.min(query.limit ?? 20, 50);
   const page = Math.floor((query.offset ?? 0) / rows) + 1;
   const url =
@@ -65,10 +94,22 @@ export async function search(query) {
   if (query.types.includes("artist")) out.artists = [];
   if (query.types.includes("playlist")) out.playlists = [];
   if (query.types.includes("track")) {
-    // Archive search is per item, not per file. Expand the top item into its tracks
-    // so a song search returns something playable.
-    const top = albums[0] ? await getAlbum(albums[0].id) : null;
-    out.tracks = (top?.tracks ?? []).slice(0, rows);
+    // Archive search is per item, not per file. For a song lookup, open the top
+    // few items at once and keep only files whose title is that song; otherwise
+    // expand the top item so a free-text search returns something playable.
+    if (song) {
+      const want = norm(song);
+      const items = await Promise.all(
+        albums.slice(0, EXPAND_ITEMS).map((a) => getAlbum(a.id).catch(() => null)),
+      );
+      out.tracks = items
+        .flatMap((it) => it?.tracks ?? [])
+        .filter((t) => norm(t.title).includes(want))
+        .slice(0, rows);
+    } else {
+      const top = albums[0] ? await getAlbum(albums[0].id) : null;
+      out.tracks = (top?.tracks ?? []).slice(0, rows);
+    }
   }
   return out;
 }

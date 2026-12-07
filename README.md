@@ -12,7 +12,7 @@ The six metadata and importer plugins are already built into the app. This repo 
 | `musicbrainz` | MusicBrainz | metadata | 0.1.0 |
 | `spotify-import` | Spotify import | importer | 0.1.0 |
 | `youtube-import` | YouTube import | importer | 0.1.0 |
-| `archive-org` | Internet Archive (example) | source | 0.1.0 |
+| `archive-org` | Internet Archive (example) | source | 0.2.0 |
 
 ## Add it to Serene
 

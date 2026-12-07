@@ -138,7 +138,7 @@
     {
       "id": "example.archive-org",
       "name": "Internet Archive (example)",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Example source plugin: free, legally shared audio from the Internet Archive's audio collections. Shows the shape of a source: search, getAlbum and resolveStream.",
       "kinds": [
         "source"
@@ -147,13 +147,13 @@
       "files": [
         {
           "path": "manifest.json",
-          "sha256": "940051fb50af93229eac3cb9e20a09a43fa4600dfff8e1203deafc0dd3bd4116",
+          "sha256": "4585fd70fc53e21542d05fa036a7df21689fb38c7f70e221b748c6e54b0bf2cb",
           "size": 961
         },
         {
           "path": "plugin.js",
-          "sha256": "923d8377a65870dbb48e3d1f099e382bf2c40255c563971723494c19a10737a5",
-          "size": 6097
+          "sha256": "d9bfec785752491a9bf484d6cc96290dfebf5c3a52a166a1c22b5299b2b6f3e5",
+          "size": 7802
         }
       ]
     }

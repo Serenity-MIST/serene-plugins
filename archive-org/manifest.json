@@ -3,7 +3,7 @@
   "sdk": 1,
   "id": "example.archive-org",
   "name": "Internet Archive (example)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Example source plugin: free, legally shared audio from the Internet Archive's audio collections. Shows the shape of a source: search, getAlbum and resolveStream.",
   "author": "Serene",
   "homepage": "https://archive.org/details/audio",
