@@ -14,7 +14,9 @@ The six metadata and importer plugins are already built into the app. This repo 
 | `youtube-import` | YouTube import | importer | 0.1.0 |
 | `archive-org` | Internet Archive (example) | source | 0.2.0 |
 | `youtube-audio` | YouTube audio (Invidious / Piped) | source | 0.1.0 |
-| `serene-dlp` | Serene DLP | source | 0.1.0 |
+| `serene-dlp` | Serene DLP | source | 0.2.0 |
+| `lastfm` | Last.fm | metadata | 0.1.0 |
+| `listenbrainz` | ListenBrainz | metadata | 0.1.0 |
 
 ## Add it to Serene
 

@@ -187,8 +187,8 @@
     {
       "id": "serene.dlp",
       "name": "Serene DLP",
-      "version": "0.1.0",
-      "description": "Audio source: plays each song straight from YouTube Music (official songs, ISRC first), the way yt-dlp does, with no middle server. Song info still comes from your metadata plugins. Using YouTube this way may break its terms.",
+      "version": "0.2.0",
+      "description": "Audio source: plays each song straight from YouTube Music (official songs, ISRC first), the way yt-dlp does, and finds its remixes, slowed, sped up, live and cover versions, with no middle server. Song info still comes from your metadata plugins. Using YouTube this way may break its terms.",
       "kinds": [
         "source"
       ],
@@ -196,18 +196,72 @@
       "files": [
         {
           "path": "README.md",
-          "sha256": "9445c9487fa5982be366d7313b9bd533f45a08a2f75bd3318762af3149e347d7",
-          "size": 3032
+          "sha256": "f242eef39ff750f803749bec6ee1ac1f40a741bf4f13fcaa62b9f031381051bb",
+          "size": 3950
         },
         {
           "path": "manifest.json",
-          "sha256": "7f64e97bf6376c859dad849d4faca2361083b87f547d528da44d1e416d85573c",
-          "size": 706
+          "sha256": "fa4cd4455763286ee32c4f10c2d16c6e414f6fea66d8aeecb3673384a3f4457c",
+          "size": 771
         },
         {
           "path": "plugin.js",
-          "sha256": "4f58006f2998b4ebf947ee87169616db60d713c80a78e981159d7fbdc8a31a88",
-          "size": 14188
+          "sha256": "1f947905862a37dbd63135b1e9adf0add1fcfb475b3eb441f79a95d18a489ecb",
+          "size": 17555
+        }
+      ]
+    },
+    {
+      "id": "serene.lastfm",
+      "name": "Last.fm",
+      "version": "0.1.0",
+      "description": "Better picks: similar songs and similar artists from Last.fm, for mixes and radio. Needs your own free Last.fm API key.",
+      "kinds": [
+        "metadata"
+      ],
+      "path": "lastfm",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "878a32af3aef99b7adb48a3597fefba09e437f1bef4651de381ac7220149447b",
+          "size": 1845
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "44ef86e864c70cb9be8dc4eb0f6ce43ceceda741a4eb3a8fd8f42800c857870c",
+          "size": 772
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "ef074a1d87e9679bc22c489fa579752e70e526d95f326a17bf2bdbeed96c2c2f",
+          "size": 4273
+        }
+      ]
+    },
+    {
+      "id": "serene.listenbrainz",
+      "name": "ListenBrainz",
+      "version": "0.1.0",
+      "description": "Better picks: similar songs and similar artists from what ListenBrainz listeners play together, for mixes and radio. Free and open, no key needed.",
+      "kinds": [
+        "metadata"
+      ],
+      "path": "listenbrainz",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "e0a4476ecd9f0ba07543fc682b7d59e59080fbeb53b23916a82252cfb58aca4e",
+          "size": 2114
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "e148c99a8d57504a58da8c5e859e8ca86d99e2681f5de4927233b465c98ba825",
+          "size": 604
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "4d2eef9e177fc17ff0e3d6e39aac202cfce15d48458b51ae8d3af4c61f9e1cfe",
+          "size": 6297
         }
       ]
     }

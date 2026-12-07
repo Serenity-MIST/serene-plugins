@@ -29,8 +29,9 @@ const VISION = {
     osVersion: "26.5.23O471",
   },
 };
-// YouTube Music search filter: "Songs".
+// YouTube Music search filters: "Songs" and "Videos".
 const SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+const VIDEOS_FILTER = "EgWKAQIQAWoMEA4QChADEAQQCRAF";
 
 const REQUEST_TIMEOUT_MS = 15000;
 const SEARCH_TTL = 24 * 3600;
@@ -149,15 +150,22 @@ function musicTrack(item) {
     artists: artists.length ? artists : [{ name: "Unknown artist" }],
     album: albumRun ? { id: albumRun.navigationEndpoint.browseEndpoint.browseId, title: albumRun.text } : undefined,
     durationMs: secs ? secs * 1000 : undefined,
-    artwork: big?.url
-      ? [{ url: String(big.url).replace(/=w\d+-h\d+[^&]*$/, "=w544-h544-l90-rj"), width: 544, height: 544 }]
-      : [{ url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, width: 480, height: 360 }],
+    artwork: artworkOf(big, id),
     url: `https://music.youtube.com/watch?v=${id}`,
   };
 }
 
-/** YouTube Music search with the "Songs" filter. */
-async function musicSearch(text) {
+function artworkOf(thumb, id) {
+  const url = String(thumb?.url ?? "");
+  // Song covers can be asked for in any size; video stills can't.
+  const SIZE = /=w\d+-h\d+[^&]*$/;
+  if (SIZE.test(url)) return [{ url: url.replace(SIZE, "=w544-h544-l90-rj"), width: 544, height: 544 }];
+  if (url.startsWith("https://")) return [{ url, width: thumb.width, height: thumb.height }];
+  return [{ url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, width: 480, height: 360 }];
+}
+
+/** YouTube Music search with the "Songs" (default) or "Videos" filter. */
+async function musicSearch(text, params = SONGS_FILTER) {
   const body = await postJson(
     "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
     {
@@ -169,7 +177,7 @@ async function musicSearch(text) {
     {
       context: { client: { clientName: MUSIC.name, clientVersion: MUSIC.version, hl: "en", gl: region() } },
       query: text,
-      params: SONGS_FILTER,
+      params,
     },
   );
   const sections =
@@ -181,6 +189,66 @@ async function musicSearch(text) {
     .filter((t) => t && !seen.has(t.id) && seen.add(t.id));
 }
 
+// ---------------------------------------------------------------------------
+// Other versions (remixes, slowed, sped up, live, covers)
+// ---------------------------------------------------------------------------
+
+/** Words that make a title another version of a song. */
+const VERSION_WORDS =
+  /\b(remix|rmx|slowed|reverb|sped up|speed up|nightcore|live|acoustic|unplugged|instrumental|cover|lo-?fi|flip|piano|acapella|a cappella|bootleg|rework|version)\b/i;
+/** Not worth offering: loops, karaoke backing tracks and sound-alike filler. */
+const NOT_A_VERSION =
+  /\b(loop|\d+\s*hours?|8d|bass boosted|karaoke|backing|made (?:popular|famous) by|originally performed|in the style of|tribute|lullaby|lyrics? video)\b/i;
+
+const lower = (s) => String(s ?? "").toLowerCase();
+
+/**
+ * Other versions of one song: everything whose title holds the song's title
+ * and either names a version (remix, slowed, live, ...) or is sung by someone
+ * else (a cover). The original itself is left out.
+ */
+async function otherVersions(query) {
+  const title = cleanQueryTitle(query.title);
+  const artist = String(query.artist ?? "").trim();
+  const want = norm(title);
+  const who = norm(artist);
+  if (!want) return [];
+  const base = [title, artist].filter(Boolean).join(" ");
+  // Each kind shows up under a different search, so ask a few at once.
+  const lists = await Promise.all(
+    [
+      [base, SONGS_FILTER],
+      [`${base} remix`, SONGS_FILTER],
+      [`${base} live acoustic`, SONGS_FILTER],
+      [`${base} slowed reverb`, VIDEOS_FILTER],
+      [`${base} sped up`, VIDEOS_FILTER],
+    ].map(([text, params]) => musicSearch(text, params).catch(() => [])),
+  );
+  const keep = (t) => {
+    if (!` ${norm(t.title)} `.includes(` ${want} `)) return false;
+    if (NOT_A_VERSION.test(t.title)) return false;
+    const by = norm(t.artists.map((a) => a.name).join(" "));
+    const named = VERSION_WORDS.test(t.title) || VERSION_WORDS.test(t.album?.title ?? "");
+    if (named) return true;
+    // No version word: a cover when someone else sings it and the title
+    // doesn't just name the original artist (a re-upload).
+    return Boolean(who) && !by.includes(who) && !norm(t.title).includes(who);
+  };
+  // Take turns between the searches so every kind gets a place near the top.
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; lists.some((l) => i < l.length); i++) {
+    for (const l of lists) {
+      const t = l[i];
+      if (t && !seen.has(t.id) && keep(t)) {
+        seen.add(t.id);
+        out.push(t);
+      }
+    }
+  }
+  return out;
+}
+
 export async function search(query) {
   const types = query.types ?? ["track"];
   const out = {};
@@ -188,6 +256,21 @@ export async function search(query) {
   if (types.includes("artist")) out.artists = [];
   if (types.includes("playlist")) out.playlists = [];
   if (!types.includes("track")) return out;
+
+  const offset = Math.max(0, query.offset ?? 0);
+  const limit = Math.min(Math.max(1, query.limit ?? 20), 50);
+
+  // Other versions of title + artist instead of the song itself.
+  if (query.versions) {
+    const vkey = `versions:${lower(query.title)}|${lower(query.artist)}`;
+    let found = host.cache.get(vkey);
+    if (found === undefined) {
+      found = await otherVersions(query);
+      host.cache.set(vkey, found, found.length ? SEARCH_TTL : EMPTY_TTL);
+    }
+    out.tracks = found.slice(offset, offset + limit);
+    return out;
+  }
 
   const text = queryText(query);
   if (!text) {
@@ -213,8 +296,6 @@ export async function search(query) {
     }
     host.cache.set(key, tracks, tracks.length ? SEARCH_TTL : EMPTY_TTL);
   }
-  const offset = Math.max(0, query.offset ?? 0);
-  const limit = Math.min(Math.max(1, query.limit ?? 20), 50);
   out.tracks = tracks.slice(offset, offset + limit);
   return out;
 }

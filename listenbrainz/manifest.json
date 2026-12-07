@@ -1,0 +1,15 @@
+{
+  "$schema": "../../plugin-sdk/schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.listenbrainz",
+  "name": "ListenBrainz",
+  "version": "0.1.0",
+  "description": "Better picks: similar songs and similar artists from what ListenBrainz listeners play together, for mixes and radio. Free and open, no key needed.",
+  "author": "Serenity-MIST",
+  "homepage": "https://github.com/Serenity-MIST/serene-plugins",
+  "kinds": ["metadata"],
+  "provides": ["related"],
+  "domains": ["labs.api.listenbrainz.org", "musicbrainz.org"],
+  "rateLimit": { "requests": 1, "perSeconds": 1 },
+  "timeoutMs": 30000
+}

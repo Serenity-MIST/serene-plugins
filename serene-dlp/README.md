@@ -17,6 +17,19 @@ Plugin id `serene.dlp`. A Serene **source** plugin: it plays each song straight 
 
 The plugin needs an anonymous YouTube visitor id. It gets one from `www.youtube.com/sw.js_data` (about 3 KB) and keeps it for 6 hours. If YouTube asks "are you a bot?", the plugin gets a fresh id and tries once more.
 
+## Other versions
+
+When the core calls `search` with `versions: true` plus a title and artist, the plugin returns other versions of that song instead of the song itself:
+- remixes, slowed, sped up and nightcore
+- live, acoustic and instrumental
+- covers by other artists
+
+It runs 5 searches at once:
+- Songs: the song, its remixes, and its live or acoustic versions
+- Videos: slowed and sped up, because those are mostly uploads
+
+It keeps titles that contain the song's title and either name a version or are sung by someone else. It leaves out the original, re-uploads, loops and karaoke backing tracks. It takes turns between the searches, so each kind shows near the top. This takes about 1–2 seconds and is cached for a day.
+
 ## Be aware
 
 - **Using YouTube this way may break YouTube's terms of service.** Use it at your own risk.
@@ -35,11 +48,12 @@ The plugin needs an anonymous YouTube visitor id. It gets one from `www.youtube.
 From the Serene repo root (Node 22.12 or newer, no packages):
 
 ```sh
-# Offline: 13 tests against saved YouTube replies
+# Offline: 14 tests against saved YouTube replies
 node --experimental-vm-modules --no-warnings --test plugins/serene-dlp/test/plugin.test.mjs
 
 # Live: one search and one audio link
 cd plugin-sdk
 node --experimental-vm-modules --no-warnings runner/cli.mjs ../plugins/serene-dlp search '{"title":"Get Lucky","artist":"Daft Punk","durationMs":369000,"isrc":"USQX91300108","types":["track"],"limit":3}'
 node --experimental-vm-modules --no-warnings runner/cli.mjs ../plugins/serene-dlp resolveStream '{"id":"4D7u5KF7SP8","quality":"normal"}'
+node --experimental-vm-modules --no-warnings runner/cli.mjs ../plugins/serene-dlp search '{"title":"Blinding Lights","artist":"The Weeknd","versions":true,"types":["track"],"limit":10}'
 ```

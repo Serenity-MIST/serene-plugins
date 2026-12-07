@@ -1,0 +1,24 @@
+{
+  "$schema": "../../plugin-sdk/schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.lastfm",
+  "name": "Last.fm",
+  "version": "0.1.0",
+  "description": "Better picks: similar songs and similar artists from Last.fm, for mixes and radio. Needs your own free Last.fm API key.",
+  "author": "Serenity-MIST",
+  "homepage": "https://github.com/Serenity-MIST/serene-plugins",
+  "kinds": ["metadata"],
+  "provides": ["related"],
+  "domains": ["ws.audioscrobbler.com"],
+  "rateLimit": { "requests": 4, "perSeconds": 1 },
+  "timeoutMs": 20000,
+  "settings": [
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "label": "API key",
+      "description": "Free from last.fm/api/account/create (any app name). 32 letters and digits.",
+      "required": true
+    }
+  ]
+}
