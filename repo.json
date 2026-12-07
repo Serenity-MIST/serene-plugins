@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "name": "Serene plugins",
+  "description": "Metadata providers, playlist importers and a free example audio source (Internet Archive) for Serene.",
+  "plugins": [
+    {
+      "id": "serene.deezer",
+      "name": "Deezer",
+      "version": "0.1.0",
+      "description": "Deezer's public catalog API: ISRC and UPC lookups, large covers, BPM, contributors, related artists and new releases. No key needed.",
+      "kinds": [
+        "metadata"
+      ],
+      "path": "deezer",
+      "files": [
+        {
+          "path": "manifest.json",
+          "sha256": "01837c2ffbd2b2512941cae8f5ff84aace30d67555a815c3fcad7bfc8458ae6c",
+          "size": 761
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "9ca737d612969f70ad58d77755fe091979f3de4fa89c5045139ca8e6169950b2",
+          "size": 8329
+        }
+      ]
+    },
+    {
+      "id": "serene.itunes",
+      "name": "iTunes",
+      "version": "0.1.0",
+      "description": "Apple's iTunes Search API: high-resolution covers, clean names, genres and release dates. No key needed.",
+      "kinds": [
+        "metadata"
+      ],
+      "path": "itunes",
+      "files": [
+        {
+          "path": "manifest.json",
+          "sha256": "d73f00b4eaa2a125de4666b30c780ce361397716bb55036900e55f06081330c1",
+          "size": 925
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "624983c0585dec0718aa2b0143549de6e44cbf8a5985440c69f2d738db0e27f4",
+          "size": 6214
+        }
+      ]
+    },
+    {
+      "id": "serene.lrclib",
+      "name": "LRCLIB",
+      "version": "0.1.0",
+      "description": "Free, open synced lyrics database. Returns LRC with timestamps when available, plain lyrics otherwise.",
+      "kinds": [
+        "metadata"
+      ],
+      "path": "lrclib",
+      "files": [
+        {
+          "path": "manifest.json",
+          "sha256": "ade0a3f47b973179c00a531c9dbbc5a7c450ad838fe0ea5b8605881d8adf3f6c",
+          "size": 493
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "e63ffa707b4526706f189ee040a811212060171fdaf195bc6e6083ad27143858",
+          "size": 2749
+        }
+      ]
+    },
+    {
+      "id": "serene.musicbrainz",
+      "name": "MusicBrainz",
+      "version": "0.1.0",
+      "description": "Open music encyclopedia. The catalog's backbone: MusicBrainz IDs, ISRCs, release dates, credits and cover art from the Cover Art Archive.",
+      "kinds": [
+        "metadata"
+      ],
+      "path": "musicbrainz",
+      "files": [
+        {
+          "path": "manifest.json",
+          "sha256": "9eef15bec2dc76b41731b61a1caf6d4c405f3d4d1ace4bb921170a3477980d85",
+          "size": 717
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "30b53fbe15dc9014c562ceda6597050e0ba6efcb6cb56d77de3847d09d8ca083",
+          "size": 10010
+        }
+      ]
+    },
+    {
+      "id": "serene.spotify-import",
+      "name": "Spotify import",
+      "version": "0.1.0",
+      "description": "Imports public Spotify playlists and albums. With your own Spotify developer key it reads the full list with ISRCs; without one it reads the public embed page (title, artists, length).",
+      "kinds": [
+        "importer"
+      ],
+      "path": "spotify-import",
+      "files": [
+        {
+          "path": "manifest.json",
+          "sha256": "b4ff04642a104c8a2a512249dd67672f237b91184d0e81189776a6c746a5b339",
+          "size": 1278
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "b99b27e421b6b44a7880265c76430bdc1661829656e458ac8943642cc3ef01f8",
+          "size": 8080
+        }
+      ]
+    },
+    {
+      "id": "serene.youtube-import",
+      "name": "YouTube import",
+      "version": "0.1.0",
+      "description": "Imports YouTube and YouTube Music playlists and albums, cleaning up video titles before matching. Uses Google's official YouTube Data API with your own free key; private playlists use Google's official sign-in. Without a key it reads the public page.",
+      "kinds": [
+        "importer"
+      ],
+      "path": "youtube-import",
+      "files": [
+        {
+          "path": "manifest.json",
+          "sha256": "0ac4be1863b2a6fdef10fdffa2b5de22e8392c8ccfd74a14c75d693b8cf2883d",
+          "size": 2116
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "a453463648a30242f92eac93cc627f9886ca89dc508dc348de42f294ec4f036e",
+          "size": 12737
+        }
+      ]
+    },
+    {
+      "id": "example.archive-org",
+      "name": "Internet Archive (example)",
+      "version": "0.1.0",
+      "description": "Example source plugin: free, legally shared audio from the Internet Archive's audio collections. Shows the shape of a source: search, getAlbum and resolveStream.",
+      "kinds": [
+        "source"
+      ],
+      "path": "archive-org",
+      "files": [
+        {
+          "path": "manifest.json",
+          "sha256": "940051fb50af93229eac3cb9e20a09a43fa4600dfff8e1203deafc0dd3bd4116",
+          "size": 961
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "923d8377a65870dbb48e3d1f099e382bf2c40255c563971723494c19a10737a5",
+          "size": 6097
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "../../schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.youtube-import",
+  "name": "YouTube import",
+  "version": "0.1.0",
+  "description": "Imports YouTube and YouTube Music playlists and albums, cleaning up video titles before matching. Uses Google's official YouTube Data API with your own free key; private playlists use Google's official sign-in. Without a key it reads the public page.",
+  "author": "Serene",
+  "homepage": "https://developers.google.com/youtube/v3",
+  "kinds": ["importer"],
+  "provides": ["importPlaylist"],
+  "importUrlPatterns": [
+    "^https?://(www\\.|m\\.|music\\.)?youtube\\.com/(playlist|watch|browse)\\?.*\\blist=[A-Za-z0-9_-]+",
+    "^https?://youtu\\.be/[A-Za-z0-9_-]+\\?.*\\blist=[A-Za-z0-9_-]+"
+  ],
+  "domains": ["www.youtube.com", "www.googleapis.com"],
+  "rateLimit": { "requests": 5, "perSeconds": 1 },
+  "timeoutMs": 60000,
+  "oauth": {
+    "provider": "Google",
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "revokeUrl": "https://oauth2.googleapis.com/revoke",
+    "scopes": ["https://www.googleapis.com/auth/youtube.readonly"],
+    "clientIdSetting": "oauthClientId",
+    "clientSecretSetting": "oauthClientSecret"
+  },
+  "settings": [
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "label": "YouTube Data API key",
+      "description": "Recommended. A free key from your own Google Cloud project (YouTube Data API v3). Imports public and unlisted playlists through Google's official API. Encrypted before it syncs."
+    },
+    {
+      "key": "oauthClientId",
+      "type": "string",
+      "label": "Google OAuth client ID",
+      "description": "Only for private playlists and your Liked videos. A 'Desktop app' OAuth client from the same Google Cloud project. You then sign in with Google's own page; Serene asks for read-only YouTube access."
+    },
+    {
+      "key": "oauthClientSecret",
+      "type": "secret",
+      "label": "Google OAuth client secret",
+      "description": "Goes with the OAuth client ID. Encrypted before it syncs."
+    }
+  ]
+}

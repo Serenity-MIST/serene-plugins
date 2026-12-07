@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "example.archive-org",
+  "name": "Internet Archive (example)",
+  "version": "0.1.0",
+  "description": "Example source plugin: free, legally shared audio from the Internet Archive's audio collections. Shows the shape of a source: search, getAlbum and resolveStream.",
+  "author": "Serene",
+  "homepage": "https://archive.org/details/audio",
+  "kinds": ["source"],
+  "provides": ["search", "getAlbum", "resolveStream"],
+  "domains": ["archive.org", "*.archive.org"],
+  "rateLimit": { "requests": 10, "perSeconds": 1 },
+  "timeoutMs": 20000,
+  "settings": [
+    {
+      "key": "collection",
+      "type": "select",
+      "label": "Collection",
+      "default": "etree",
+      "options": [
+        { "value": "etree", "label": "Live Music Archive" },
+        { "value": "netlabels", "label": "Netlabels" },
+        { "value": "audio_music", "label": "Music & Arts (all)" }
+      ]
+    }
+  ]
+}

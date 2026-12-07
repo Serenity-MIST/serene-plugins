@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.lrclib",
+  "name": "LRCLIB",
+  "version": "0.1.0",
+  "description": "Free, open synced lyrics database. Returns LRC with timestamps when available, plain lyrics otherwise.",
+  "author": "Serene",
+  "homepage": "https://lrclib.net",
+  "kinds": ["metadata"],
+  "provides": ["getLyrics"],
+  "fields": ["lyrics"],
+  "domains": ["lrclib.net"],
+  "rateLimit": { "requests": 5, "perSeconds": 1 },
+  "timeoutMs": 20000
+}

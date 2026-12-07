@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.musicbrainz",
+  "name": "MusicBrainz",
+  "version": "0.1.0",
+  "description": "Open music encyclopedia. The catalog's backbone: MusicBrainz IDs, ISRCs, release dates, credits and cover art from the Cover Art Archive.",
+  "author": "Serene",
+  "homepage": "https://musicbrainz.org",
+  "kinds": ["metadata"],
+  "provides": ["search", "getTrack", "getAlbum", "getArtist", "newReleases"],
+  "fields": ["title", "artists", "album", "artwork", "releaseDate", "duration", "isrc", "mbid", "credits", "genres", "label", "trackNumber"],
+  "domains": ["musicbrainz.org"],
+  "rateLimit": { "requests": 1, "perSeconds": 1.1 },
+  "timeoutMs": 30000
+}

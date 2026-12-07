@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.spotify-import",
+  "name": "Spotify import",
+  "version": "0.1.0",
+  "description": "Imports public Spotify playlists and albums. With your own Spotify developer key it reads the full list with ISRCs; without one it reads the public embed page (title, artists, length).",
+  "author": "Serene",
+  "homepage": "https://developer.spotify.com/documentation/web-api",
+  "kinds": ["importer"],
+  "provides": ["importPlaylist"],
+  "importUrlPatterns": [
+    "^https?://open\\.spotify\\.com/(intl-[a-z-]+/)?(embed/)?(playlist|album)/[A-Za-z0-9]{22}",
+    "^spotify:(playlist|album):[A-Za-z0-9]{22}$"
+  ],
+  "domains": ["open.spotify.com", "api.spotify.com", "accounts.spotify.com"],
+  "rateLimit": { "requests": 10, "perSeconds": 1 },
+  "timeoutMs": 60000,
+  "settings": [
+    {
+      "key": "clientId",
+      "type": "string",
+      "label": "Client ID",
+      "description": "Optional. From an app you create at developer.spotify.com. Gives full playlists and ISRCs for better matching."
+    },
+    {
+      "key": "clientSecret",
+      "type": "secret",
+      "label": "Client secret",
+      "description": "Optional, goes with the Client ID. Encrypted with your passphrase before it syncs."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.deezer",
+  "name": "Deezer",
+  "version": "0.1.0",
+  "description": "Deezer's public catalog API: ISRC and UPC lookups, large covers, BPM, contributors, related artists and new releases. No key needed.",
+  "author": "Serene",
+  "homepage": "https://developers.deezer.com/api",
+  "kinds": ["metadata"],
+  "provides": ["search", "getTrack", "getAlbum", "getArtist", "getPlaylist", "related", "newReleases"],
+  "fields": ["title", "artists", "album", "artwork", "releaseDate", "duration", "isrc", "upc", "genres", "label", "trackNumber", "explicit", "similarArtists", "bpm"],
+  "domains": ["api.deezer.com"],
+  "rateLimit": { "requests": 45, "perSeconds": 5 },
+  "timeoutMs": 20000
+}

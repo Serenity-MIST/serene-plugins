@@ -1,0 +1,24 @@
+{
+  "$schema": "../../schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.itunes",
+  "name": "iTunes",
+  "version": "0.1.0",
+  "description": "Apple's iTunes Search API: high-resolution covers, clean names, genres and release dates. No key needed.",
+  "author": "Serene",
+  "homepage": "https://performance-partners.apple.com/search-api",
+  "kinds": ["metadata"],
+  "provides": ["search", "getTrack", "getAlbum", "getArtist", "newReleases"],
+  "fields": ["title", "artists", "album", "artwork", "releaseDate", "duration", "upc", "genres", "trackNumber", "explicit"],
+  "domains": ["itunes.apple.com"],
+  "rateLimit": { "requests": 20, "perSeconds": 60 },
+  "timeoutMs": 20000,
+  "settings": [
+    {
+      "key": "country",
+      "type": "string",
+      "label": "Store country",
+      "description": "Two-letter country code of the iTunes store to search, e.g. US, GB, ZA. Empty uses your device's region."
+    }
+  ]
+}
