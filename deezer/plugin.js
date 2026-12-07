@@ -186,20 +186,46 @@ export async function getPlaylist(id) {
   return pl;
 }
 
+// Seeds can arrive without a Deezer id (a song or artist only known from
+// another provider). Deezer answers `track/` or `artist/` with an error then,
+// so look the id up by name first.
+async function deezerTrackId(query) {
+  if (/^\d+$/.test(query.id ?? "")) return String(query.id);
+  if (!query.title) return null;
+  // Plain text search: Deezer's field syntax is fuzzy on titles with commas.
+  const res = await dz(`search/track?q=${q([query.artist, query.title].filter(Boolean).join(" "))}&limit=5`);
+  const want = (query.artist ?? "").toLowerCase();
+  const hits = res?.data ?? [];
+  const best = hits.find((t) => want && String(t.artist?.name ?? "").toLowerCase() === want) ?? hits[0];
+  return best ? String(best.id) : null;
+}
+
+async function deezerArtistId(query) {
+  if (/^\d+$/.test(query.id ?? "")) return String(query.id);
+  if (!query.artist) return null;
+  const res = await dz(`search/artist?q=${q(query.artist)}&limit=1`);
+  return res?.data?.[0] ? String(res.data[0].id) : null;
+}
+
 export async function related(query) {
   const limit = query.limit ?? 25;
   if (query.type === "artist") {
-    const res = await dz(`artist/${q(query.id)}/related?limit=${limit}`);
-    const radio = await dz(`artist/${q(query.id)}/radio?limit=${limit}`);
+    const id = await deezerArtistId(query);
+    if (!id) return { artists: [], tracks: [] };
+    const res = await dz(`artist/${q(id)}/related?limit=${limit}`);
+    const radio = await dz(`artist/${q(id)}/radio?limit=${limit}`);
     return { artists: (res?.data ?? []).map(artistRef), tracks: (radio?.data ?? []).map((t) => toTrack(t)) };
   }
   if (query.type === "track") {
-    const t = await dz(`track/${q(query.id)}`);
+    const id = await deezerTrackId(query);
+    if (!id) return { tracks: [] };
+    const t = await dz(`track/${q(id)}`);
     if (!t?.artist?.id) return { tracks: [] };
     const radio = await dz(`artist/${t.artist.id}/radio?limit=${limit + 5}`);
-    return { tracks: (radio?.data ?? []).filter((x) => String(x.id) !== String(query.id)).slice(0, limit).map((x) => toTrack(x)) };
+    return { tracks: (radio?.data ?? []).filter((x) => String(x.id) !== id).slice(0, limit).map((x) => toTrack(x)) };
   }
   if (query.type === "album") {
+    if (!/^\d+$/.test(query.id ?? "")) return { tracks: [] };
     const a = await dz(`album/${q(query.id)}`);
     if (!a?.artist?.id) return { tracks: [] };
     return related({ type: "artist", id: String(a.artist.id), limit });

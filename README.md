@@ -6,7 +6,7 @@ The six metadata and importer plugins are already built into the app. This repo 
 
 | Folder | Name | Kind | Version |
 |---|---|---|---|
-| `deezer` | Deezer | metadata | 0.1.0 |
+| `deezer` | Deezer | metadata | 0.1.1 |
 | `itunes` | iTunes | metadata | 0.1.0 |
 | `lrclib` | LRCLIB | metadata | 0.1.0 |
 | `musicbrainz` | MusicBrainz | metadata | 0.1.0 |

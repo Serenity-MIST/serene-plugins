@@ -3,7 +3,7 @@
   "sdk": 1,
   "id": "serene.deezer",
   "name": "Deezer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Deezer's public catalog API: ISRC and UPC lookups, large covers, BPM, contributors, related artists and new releases. No key needed.",
   "author": "Serene",
   "homepage": "https://developers.deezer.com/api",
