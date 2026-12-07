@@ -156,6 +156,33 @@
           "size": 7802
         }
       ]
+    },
+    {
+      "id": "serene.youtube-audio",
+      "name": "YouTube audio (Invidious / Piped)",
+      "version": "0.1.0",
+      "description": "Audio source: finds each song on YouTube through public Invidious and Piped servers and plays its audio track. Song info still comes from your metadata plugins. Using YouTube this way may break YouTube's terms; servers come and go.",
+      "kinds": [
+        "source"
+      ],
+      "path": "youtube-audio",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "e240ba16278bbff88b28b8c5ef0c2a74ef60bf43efd3a17ca8a132004e654678",
+          "size": 3034
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "208f7f227448309e0b764d3895182299e0c5fa25d71f48c1b45cbb245f5137c9",
+          "size": 1363
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "81f05e5852aaf3ef2e537f7fdea04666b9ec8a0bec57d9b532c65b8a647d1b5f",
+          "size": 12040
+        }
+      ]
     }
   ]
 }

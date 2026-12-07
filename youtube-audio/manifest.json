@@ -1,0 +1,34 @@
+{
+  "$schema": "../../plugin-sdk/schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.youtube-audio",
+  "name": "YouTube audio (Invidious / Piped)",
+  "version": "0.1.0",
+  "description": "Audio source: finds each song on YouTube through public Invidious and Piped servers and plays its audio track. Song info still comes from your metadata plugins. Using YouTube this way may break YouTube's terms; servers come and go.",
+  "author": "Serenity-MIST",
+  "homepage": "https://github.com/Serenity-MIST/serene-plugins",
+  "kinds": ["source"],
+  "provides": ["search", "resolveStream"],
+  "domains": [
+    "yt.chocolatemoo53.com",
+    "api.piped.private.coffee",
+    "pipedapi.ducks.party"
+  ],
+  "rateLimit": { "requests": 3, "perSeconds": 1 },
+  "timeoutMs": 60000,
+  "settings": [
+    {
+      "key": "server",
+      "type": "select",
+      "label": "Server",
+      "description": "Automatic tries each server in turn and remembers the one that worked.",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Automatic" },
+        { "value": "invidious:yt.chocolatemoo53.com", "label": "Invidious: yt.chocolatemoo53.com" },
+        { "value": "piped:api.piped.private.coffee", "label": "Piped: api.piped.private.coffee" },
+        { "value": "piped:pipedapi.ducks.party", "label": "Piped: pipedapi.ducks.party" }
+      ]
+    }
+  ]
+}
