@@ -1,0 +1,15 @@
+{
+  "$schema": "../../plugin-sdk/schema/manifest.schema.json",
+  "sdk": 1,
+  "id": "serene.dlp",
+  "name": "Serene DLP",
+  "version": "0.1.0",
+  "description": "Audio source: plays each song straight from YouTube Music (official songs, ISRC first), the way yt-dlp does, with no middle server. Song info still comes from your metadata plugins. Using YouTube this way may break its terms.",
+  "author": "Serenity-MIST",
+  "homepage": "https://github.com/Serenity-MIST/serene-plugins",
+  "kinds": ["source"],
+  "provides": ["search", "resolveStream"],
+  "domains": ["www.youtube.com", "music.youtube.com", "manifest.googlevideo.com"],
+  "rateLimit": { "requests": 5, "perSeconds": 1 },
+  "timeoutMs": 30000
+}

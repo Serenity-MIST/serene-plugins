@@ -1,0 +1,45 @@
+# Serene DLP
+
+Plugin id `serene.dlp`. A Serene **source** plugin: it plays each song straight from YouTube Music, the same way [yt-dlp](https://github.com/yt-dlp/yt-dlp) does. No middle server is involved. It doesn't provide song info: names, covers and lyrics still come from your metadata plugins (Deezer, iTunes, MusicBrainz).
+
+## How it works
+
+1. You play a song that Serene found through Deezer or iTunes.
+2. The core asks this plugin to `search` for the song's title, artist and length.
+3. The plugin searches YouTube Music's **Songs** results, which hold official audio only, no music videos. When the song has an ISRC, it also looks that up, and puts the hit first if its title matches.
+4. The core scores the results (title, artist, length, live and remix tags) and picks the best one.
+5. The core calls `resolveStream` with that video id. The plugin asks YouTube for the audio as the Apple Vision Pro app, which needs no proof token. It takes about 1–2 seconds and makes 2 requests. It then picks a file:
+   - low: the smallest file (about 50 kbps)
+   - normal: AAC at about 128 kbps
+   - high: the biggest file, Opus if it's the same size (about 130–160 kbps)
+6. If YouTube gives no single audio files, it plays YouTube's HLS audio stream instead.
+7. The link lasts about 6 hours. The core asks again before that.
+
+The plugin needs an anonymous YouTube visitor id. It gets one from `www.youtube.com/sw.js_data` (about 3 KB) and keeps it for 6 hours. If YouTube asks "are you a bot?", the plugin gets a fresh id and tries once more.
+
+## Be aware
+
+- **Using YouTube this way may break YouTube's terms of service.** Use it at your own risk.
+- YouTube changes its apps often. When this plugin stops working, the fix is usually new client settings at the top of `plugin.js`. yt-dlp (public domain) is the place to copy them from: `yt_dlp/extractor/youtube/_base.py`. The settings here match yt-dlp 2026.12.06.
+- If it fails, Serene moves on to your next source, for example **YouTube audio (Invidious / Piped)** if that's installed too.
+
+## Add it in the app
+
+1. Open **Music sources** and tap **Add repo**.
+2. Paste `https://raw.githubusercontent.com/Serenity-MIST/serene-plugins/main/repo.json`. Skip this if the repo is already added: just refresh.
+3. Install **Serene DLP**.
+4. Play any song. If **YouTube audio** is also installed, put **Serene DLP** first in the source order. It's much faster.
+
+## Tests
+
+From the Serene repo root (Node 22.12 or newer, no packages):
+
+```sh
+# Offline: 13 tests against saved YouTube replies
+node --experimental-vm-modules --no-warnings --test plugins/serene-dlp/test/plugin.test.mjs
+
+# Live: one search and one audio link
+cd plugin-sdk
+node --experimental-vm-modules --no-warnings runner/cli.mjs ../plugins/serene-dlp search '{"title":"Get Lucky","artist":"Daft Punk","durationMs":369000,"isrc":"USQX91300108","types":["track"],"limit":3}'
+node --experimental-vm-modules --no-warnings runner/cli.mjs ../plugins/serene-dlp resolveStream '{"id":"4D7u5KF7SP8","quality":"normal"}'
+```

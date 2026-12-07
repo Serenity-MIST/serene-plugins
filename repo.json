@@ -183,6 +183,33 @@
           "size": 12040
         }
       ]
+    },
+    {
+      "id": "serene.dlp",
+      "name": "Serene DLP",
+      "version": "0.1.0",
+      "description": "Audio source: plays each song straight from YouTube Music (official songs, ISRC first), the way yt-dlp does, with no middle server. Song info still comes from your metadata plugins. Using YouTube this way may break its terms.",
+      "kinds": [
+        "source"
+      ],
+      "path": "serene-dlp",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "9445c9487fa5982be366d7313b9bd533f45a08a2f75bd3318762af3149e347d7",
+          "size": 3032
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "7f64e97bf6376c859dad849d4faca2361083b87f547d528da44d1e416d85573c",
+          "size": 706
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "4f58006f2998b4ebf947ee87169616db60d713c80a78e981159d7fbdc8a31a88",
+          "size": 14188
+        }
+      ]
     }
   ]
 }

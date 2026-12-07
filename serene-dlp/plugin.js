@@ -1,0 +1,361 @@
+/// <reference path="../../plugin-sdk/types/serene-plugin.d.ts" />
+// Serene DLP: plays songs straight from YouTube Music, the way yt-dlp does.
+//
+// This is a "matcher" source. Song info comes from the metadata plugins
+// (Deezer, iTunes, MusicBrainz). When a song is played, the core asks this
+// plugin to search for its title, artist and length, scores the results
+// itself, and calls resolveStream with the best video id.
+//
+// Search: YouTube Music's "Songs" results (official audio only), plus a lookup
+// by ISRC that is used only when its top song has the right title.
+// Audio: YouTube's player API as the Apple Vision Pro app (VISIONOS). It needs
+// no proof token and no player-script decoding, only an anonymous visitor id.
+// Client settings are taken from yt-dlp 2026.12.06 (public domain). When
+// YouTube changes something, check yt-dlp's yt_dlp/extractor/youtube/_base.py.
+//
+// Track id: the 11-character YouTube video id.
+
+const WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36";
+const MUSIC = { name: "WEB_REMIX", id: "67", version: "1.20260707.12.00" };
+const VISION = {
+  id: "101",
+  ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+  client: {
+    clientName: "VISIONOS",
+    clientVersion: "1.02",
+    deviceMake: "Apple",
+    deviceModel: "RealityDevice17,1",
+    osName: "visionOS",
+    osVersion: "26.5.23O471",
+  },
+};
+// YouTube Music search filter: "Songs".
+const SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+
+const REQUEST_TIMEOUT_MS = 15000;
+const SEARCH_TTL = 24 * 3600;
+const EMPTY_TTL = 3 * 3600;
+const VISITOR_TTL = 6 * 3600;
+
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const BOT = /bot|sign in to confirm you/i;
+const GONE = /unavailable|private|removed|deleted|terminated|does not exist|not available/i;
+
+function fail(code, message, final = false) {
+  return Object.assign(new Error(message), { code, final });
+}
+
+function region() {
+  const r = String(host.env?.region ?? "").toUpperCase();
+  return /^[A-Z]{2}$/.test(r) ? r : "US";
+}
+
+async function postJson(url, headers, body) {
+  const res = await host.fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json", ...headers },
+    body: JSON.stringify(body),
+    timeoutMs: REQUEST_TIMEOUT_MS,
+  });
+  let json;
+  try {
+    json = res.json();
+  } catch {
+    throw fail("bad_response", `HTTP ${res.status}, not JSON`);
+  }
+  if (!res.ok) throw fail(res.status === 429 ? "rate_limited" : "bad_response", `HTTP ${res.status}`);
+  return json;
+}
+
+/** Anonymous visitor id from YouTube's small service-worker config (about 3 KB). */
+async function visitorData(fresh = false) {
+  if (!fresh) {
+    const hit = host.cache.get("visitor");
+    if (hit) return hit;
+  }
+  const res = await host.fetch("https://www.youtube.com/sw.js_data", {
+    headers: { "user-agent": VISION.ua },
+    timeoutMs: REQUEST_TIMEOUT_MS,
+  });
+  let vd;
+  try {
+    vd = JSON.parse(String(res.text).replace(/^\)\]\}'\s*/, ""))?.[0]?.[2]?.[0]?.[0]?.[13];
+  } catch {
+    vd = undefined;
+  }
+  if (typeof vd !== "string" || !vd) throw fail("bad_response", `No visitor id from YouTube (HTTP ${res.status})`);
+  host.cache.set("visitor", vd, VISITOR_TTL);
+  return vd;
+}
+
+// ---------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------
+
+/** Tags that other providers add and YouTube titles rarely have. */
+function cleanQueryTitle(title) {
+  return String(title ?? "")
+    .replace(/\s*[([][^)\]]*remaster[^)\]]*[)\]]/gi, "")
+    .replace(/\s+-\s+[^-]*remaster.*$/i, "")
+    .trim();
+}
+
+function queryText(query) {
+  if (query.text && query.text.trim()) return query.text.trim();
+  const title = query.title ? cleanQueryTitle(query.title) : "";
+  return [query.artist, title].filter(Boolean).join(" ").trim();
+}
+
+function norm(s) {
+  return String(s ?? "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+const runs = (col) => col?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [];
+const pageType = (run) =>
+  run?.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType;
+
+function seconds(text) {
+  const m = String(text ?? "").trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+}
+
+/** One YouTube Music "song" row into a Track, or null. */
+function musicTrack(item) {
+  const m = item?.musicResponsiveListItemRenderer;
+  if (!m) return null;
+  const id =
+    m.playlistItemData?.videoId ??
+    m.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId;
+  if (!VIDEO_ID.test(id ?? "")) return null;
+  const title = runs(m.flexColumns?.[0]).map((r) => r.text).join("").trim();
+  if (!title) return null;
+  const sub = runs(m.flexColumns?.[1]);
+  let artists = sub.filter((r) => pageType(r) === "MUSIC_PAGE_TYPE_ARTIST").map((r) => ({ name: r.text }));
+  if (!artists.length && sub[0]?.text && !/^\s*•\s*$/.test(sub[0].text)) artists = [{ name: sub[0].text }];
+  const albumRun = sub.find((r) => pageType(r) === "MUSIC_PAGE_TYPE_ALBUM");
+  const secs = seconds([...sub].reverse().find((r) => seconds(r.text))?.text);
+  const thumbs = m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? [];
+  const big = thumbs[thumbs.length - 1];
+  return {
+    id,
+    title,
+    artists: artists.length ? artists : [{ name: "Unknown artist" }],
+    album: albumRun ? { id: albumRun.navigationEndpoint.browseEndpoint.browseId, title: albumRun.text } : undefined,
+    durationMs: secs ? secs * 1000 : undefined,
+    artwork: big?.url
+      ? [{ url: String(big.url).replace(/=w\d+-h\d+[^&]*$/, "=w544-h544-l90-rj"), width: 544, height: 544 }]
+      : [{ url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, width: 480, height: 360 }],
+    url: `https://music.youtube.com/watch?v=${id}`,
+  };
+}
+
+/** YouTube Music search with the "Songs" filter. */
+async function musicSearch(text) {
+  const body = await postJson(
+    "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
+    {
+      "user-agent": WEB_UA,
+      origin: "https://music.youtube.com",
+      "x-youtube-client-name": MUSIC.id,
+      "x-youtube-client-version": MUSIC.version,
+    },
+    {
+      context: { client: { clientName: MUSIC.name, clientVersion: MUSIC.version, hl: "en", gl: region() } },
+      query: text,
+      params: SONGS_FILTER,
+    },
+  );
+  const sections =
+    body?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents ?? [];
+  const seen = new Set();
+  return sections
+    .flatMap((s) => s.musicShelfRenderer?.contents ?? [])
+    .map(musicTrack)
+    .filter((t) => t && !seen.has(t.id) && seen.add(t.id));
+}
+
+export async function search(query) {
+  const types = query.types ?? ["track"];
+  const out = {};
+  if (types.includes("album")) out.albums = [];
+  if (types.includes("artist")) out.artists = [];
+  if (types.includes("playlist")) out.playlists = [];
+  if (!types.includes("track")) return out;
+
+  const text = queryText(query);
+  if (!text) {
+    out.tracks = [];
+    return out;
+  }
+  const isrc = query.isrc && query.title ? String(query.isrc).toUpperCase() : "";
+  const key = `search:${text.toLowerCase()}|${isrc}`;
+  let tracks = host.cache.get(key);
+  if (tracks === undefined) {
+    // YouTube Music's ISRC lookup is hit and miss, so it runs alongside the
+    // normal search and only counts when its top song has the right title.
+    const [results, byIsrc] = await Promise.all([
+      musicSearch(text),
+      isrc ? musicSearch(isrc).catch(() => []) : Promise.resolve([]),
+    ]);
+    tracks = results;
+    const top = byIsrc[0];
+    const want = norm(cleanQueryTitle(query.title));
+    const got = norm(top?.title);
+    if (top && want && got && (got.includes(want) || want.includes(got))) {
+      tracks = [{ ...top, isrc }, ...results.filter((t) => t.id !== top.id)];
+    }
+    host.cache.set(key, tracks, tracks.length ? SEARCH_TTL : EMPTY_TTL);
+  }
+  const offset = Math.max(0, query.offset ?? 0);
+  const limit = Math.min(Math.max(1, query.limit ?? 20), 50);
+  out.tracks = tracks.slice(offset, offset + limit);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Streams
+// ---------------------------------------------------------------------------
+
+/** Ask YouTube for a video's audio as the Vision Pro app. */
+function visionPlayer(id, vd) {
+  return postJson(
+    "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+    {
+      "user-agent": VISION.ua,
+      origin: "https://www.youtube.com",
+      "x-youtube-client-name": VISION.id,
+      "x-youtube-client-version": VISION.client.clientVersion,
+      "x-goog-visitor-id": vd,
+    },
+    {
+      context: { client: { ...VISION.client, userAgent: VISION.ua, visitorData: vd, hl: "en", gl: region() } },
+      videoId: id,
+      contentCheckOk: true,
+      racyCheckOk: true,
+    },
+  );
+}
+
+function formatOf(mime) {
+  const m = String(mime).toLowerCase();
+  if (m.includes("webm")) return "webm";
+  if (m.includes("mp4") || m.includes("m4a")) return "m4a";
+  return "";
+}
+
+/** Player reply into { audio: [...], hls }. Throws when the video can't be played. */
+function audioFrom(reply) {
+  const ps = reply?.playabilityStatus ?? {};
+  if (ps.status !== "OK") {
+    const why = String(ps.reason ?? ps.status ?? "not playable");
+    // The video itself is gone: say "no stream" instead of an error.
+    if ((ps.status === "ERROR" || ps.status === "UNPLAYABLE") && GONE.test(why) && !BOT.test(why)) {
+      throw fail("not_found", why, true);
+    }
+    throw fail(BOT.test(why) ? "auth" : "bad_response", `YouTube: ${why.slice(0, 200)}`);
+  }
+  const sd = reply.streamingData ?? {};
+  const audio = (sd.adaptiveFormats ?? [])
+    .filter((f) => String(f.mimeType ?? "").startsWith("audio/") && String(f.url ?? "").startsWith("https://"))
+    .map((f) => ({
+      url: f.url,
+      format: formatOf(f.mimeType),
+      kbps: Math.round(Number(f.bitrate) / 1000) || undefined,
+      original: f.audioTrack ? Boolean(f.audioTrack.audioIsDefault) : true,
+      drc: Boolean(f.isDrc) || /drc/i.test(String(f.xtags ?? "")),
+    }))
+    .filter((a) => a.format);
+  return { audio, hls: typeof sd.hlsManifestUrl === "string" ? sd.hlsManifestUrl : "" };
+}
+
+/**
+ * Pick one audio file for the wanted quality: low = smallest, normal = AAC
+ * near 128 kbps (plays everywhere), high/lossless = the biggest. Prefers the
+ * original-language track and skips "stable volume" (DRC) copies.
+ */
+function pickAudio(list, quality) {
+  let pool = list.filter((a) => a.original && !a.drc);
+  if (!pool.length) pool = list.filter((a) => !a.drc);
+  if (!pool.length) pool = list;
+  if (!pool.length) return null;
+  const kb = (a) => a.kbps ?? 0;
+  const sorted = [...pool].sort((a, b) => kb(a) - kb(b));
+  if (quality === "low") return sorted[0];
+  if (quality === "high" || quality === "lossless") {
+    const top = kb(sorted[sorted.length - 1]);
+    // Same size: Opus sounds better than AAC at equal bitrate.
+    return sorted.filter((a) => kb(a) >= top - 8).sort((a, b) => (b.format === "webm") - (a.format === "webm"))[0];
+  }
+  const aac = sorted.filter((a) => a.format === "m4a");
+  const from = aac.length ? aac : sorted;
+  return [...from].sort((a, b) => Math.abs(kb(a) - 128) - Math.abs(kb(b) - 128))[0];
+}
+
+/** Unix ms from a link's `expire=` or `/expire/` (seconds), or three hours from now. */
+function expiryOf(url, now = Date.now()) {
+  const m = String(url).match(/[?&/]expire[=/](\d{9,11})/);
+  return m ? Number(m[1]) * 1000 : now + 3 * 3600 * 1000;
+}
+
+/** Audio-only playlist from YouTube's HLS master playlist (fallback). */
+async function hlsAudio(master, quality) {
+  const res = await host.fetch(master, { headers: { "user-agent": VISION.ua }, timeoutMs: REQUEST_TIMEOUT_MS });
+  if (!res.ok) throw fail("bad_response", `HLS HTTP ${res.status}`);
+  const renditions = String(res.text)
+    .split("\n")
+    .filter((l) => l.startsWith("#EXT-X-MEDIA") && l.includes("TYPE=AUDIO"))
+    .map((l) => ({ group: l.match(/GROUP-ID="([^"]+)"/)?.[1] ?? "", uri: l.match(/URI="([^"]+)"/)?.[1] ?? "" }))
+    .filter((r) => r.uri.startsWith("https://"));
+  if (!renditions.length) return null;
+  // Group 234 is about 128 kbps AAC, 233 about 48 kbps.
+  const want = quality === "low" ? "233" : "234";
+  const r = renditions.find((x) => x.group === want) ?? renditions[0];
+  return { url: r.uri, format: "hls", bitrateKbps: r.group === "233" ? 48 : r.group === "234" ? 128 : undefined };
+}
+
+export async function resolveStream(request) {
+  const id = String(request?.id ?? "");
+  if (!VIDEO_ID.test(id)) return null;
+  const quality = request.quality ?? "normal";
+  const key = `stream:${id}:${quality}`;
+  const now = Date.now();
+  const hit = host.cache.get(key);
+  if (hit && hit.expiresAt - now > 20 * 60 * 1000) return hit;
+
+  let got;
+  try {
+    got = audioFrom(await visionPlayer(id, await visitorData()));
+  } catch (e) {
+    if (e.final) return null;
+    if (e.code !== "auth") throw e;
+    // A stale or flagged visitor id: get a fresh one and try once more.
+    try {
+      got = audioFrom(await visionPlayer(id, await visitorData(true)));
+    } catch (e2) {
+      if (e2.final) return null;
+      throw e2;
+    }
+  }
+
+  let stream;
+  const a = pickAudio(got.audio, quality);
+  if (a) {
+    stream = { url: a.url, format: a.format, bitrateKbps: a.kbps, expiresAt: expiryOf(a.url, now) };
+  } else if (got.hls) {
+    const h = await hlsAudio(got.hls, quality);
+    if (!h) return null;
+    stream = { ...h, expiresAt: expiryOf(got.hls, now) };
+  } else {
+    throw fail("bad_response", "YouTube gave no audio formats");
+  }
+  const ttl = Math.floor((stream.expiresAt - now) / 1000) - 30 * 60;
+  if (ttl > 60) host.cache.set(key, stream, Math.min(ttl, 2 * 3600));
+  return stream;
+}
