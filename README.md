@@ -17,6 +17,7 @@ The six metadata and importer plugins are already built into the app. This repo 
 | `serene-dlp` | Serene DLP | source | 0.3.1 |
 | `lastfm` | Last.fm | metadata | 0.1.0 |
 | `listenbrainz` | ListenBrainz | metadata | 0.1.0 |
+| `bilibili` | Bilibili audio | source | 0.1.0 |
 
 ## Add it to Serene
 

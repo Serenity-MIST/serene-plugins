@@ -264,6 +264,33 @@
           "size": 6297
         }
       ]
+    },
+    {
+      "id": "serene.bilibili",
+      "name": "Bilibili audio",
+      "version": "0.1.0",
+      "description": "Plays the audio track of Bilibili videos (user uploads: covers, live clips, re-uploads; mostly Chinese). No login. Bilibili's API robots.txt disallows automated access, and Bilibili's terms may not allow this. Use at your own risk.",
+      "kinds": [
+        "source"
+      ],
+      "path": "bilibili",
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "5b65d2eab92ec4aa0c3bdd17c1f2cc1930af784a98029031a3a658933c36dc91",
+          "size": 4216
+        },
+        {
+          "path": "manifest.json",
+          "sha256": "7399468e1e6251684c00e09c4a2d92c42070917393243ebbf7d99bac047f56d8",
+          "size": 673
+        },
+        {
+          "path": "plugin.js",
+          "sha256": "fbcd2fb5f22a11602999e83183094c8da123de2727a5065d8efd1366eb7216fd",
+          "size": 14049
+        }
+      ]
     }
   ]
 }
