@@ -3,7 +3,7 @@
   "sdk": 1,
   "id": "serene.dlp",
   "name": "Serene DLP",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Audio source: plays each song straight from YouTube Music, the way yt-dlp does. Offers official audio first, then music videos and uploads as other choices, and finds remixes, slowed, sped up, live and cover versions. No middle server. May break YouTube's terms.",
   "author": "Serenity-MIST",
   "homepage": "https://github.com/Serenity-MIST/serene-plugins",

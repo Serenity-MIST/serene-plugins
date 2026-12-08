@@ -187,7 +187,7 @@
     {
       "id": "serene.dlp",
       "name": "Serene DLP",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "Audio source: plays each song straight from YouTube Music, the way yt-dlp does. Offers official audio first, then music videos and uploads as other choices, and finds remixes, slowed, sped up, live and cover versions. No middle server. May break YouTube's terms.",
       "kinds": [
         "source"
@@ -196,18 +196,18 @@
       "files": [
         {
           "path": "README.md",
-          "sha256": "9a84168fe70022bde92249eb8397de7f6722591d234278b059a513f7dbd5bce3",
-          "size": 4567
+          "sha256": "5e9cf02f4c723e7065336b3133da40291d309ab2f96965b7bb21448ea023fba1",
+          "size": 4910
         },
         {
           "path": "manifest.json",
-          "sha256": "e7a476386b9c9812ca3597218fd396db25bf7b3224068c2fe27dbce48f937bc3",
+          "sha256": "23d765e570216155d9ff70ef38d509c3e379875afe6379d61d908473d9097cce",
           "size": 743
         },
         {
           "path": "plugin.js",
-          "sha256": "4a0d040f869c5458ea30a18aad2e25fb8d99ed751d4ba214115888c45d04d958",
-          "size": 19310
+          "sha256": "52d83491f197924d97df26d401202cc24645ebdb83f5096b3809f853dfa23a88",
+          "size": 23406
         }
       ]
     },
