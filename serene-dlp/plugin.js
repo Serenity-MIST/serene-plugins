@@ -6,8 +6,10 @@
 // plugin to search for its title, artist and length, scores the results
 // itself, and calls resolveStream with the best video id.
 //
-// Search: YouTube Music's "Songs" results (official audio only), plus a lookup
-// by ISRC that is used only when its top song has the right title.
+// Search: YouTube Music's "Songs" results (official audio). A matcher search
+// (title + artist) also asks the "Videos" results at the same time and adds up
+// to 5 of them after the songs, for the "Switch source" screen. Every track
+// carries a `kind`: official_audio, music_video, lyric_video, live or upload.
 // Audio: YouTube's player API as the Apple Vision Pro app (VISIONOS). It needs
 // no proof token and no player-script decoding, only an anonymous visitor id.
 // Client settings are taken from yt-dlp 2026.12.06 (public domain). When
@@ -127,7 +129,41 @@ function seconds(text) {
   return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
 }
 
-/** One YouTube Music "song" row into a Track, or null. */
+const LYRIC_VIDEO = /\blyrics?\b.*\bvideo\b|\bvideo\b.*\blyrics?\b|[([]\s*lyrics?\s*[)\]]/i;
+const LIVE = /\blive\b/i;
+const MVT = (w) => w?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
+
+/** YouTube's own label for a row (ATV, OMV, UGC, ...), or undefined. */
+function videoTypeOf(m) {
+  const fromPlay = MVT(
+    m.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint,
+  );
+  if (fromPlay) return fromPlay;
+  for (const r of runs(m.flexColumns?.[0])) {
+    const t = MVT(r?.navigationEndpoint?.watchEndpoint);
+    if (t) return t;
+  }
+  return undefined;
+}
+
+/** official_audio | music_video | lyric_video | live | upload */
+function kindOf(title, albumTitle, videoType, hasAlbum) {
+  if (LYRIC_VIDEO.test(title)) return "lyric_video";
+  if (LIVE.test(title) || LIVE.test(albumTitle ?? "")) return "live";
+  switch (videoType) {
+    case "MUSIC_VIDEO_TYPE_ATV":
+      return "official_audio";
+    case "MUSIC_VIDEO_TYPE_OMV":
+    case "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC":
+      return "music_video";
+    case "MUSIC_VIDEO_TYPE_UGC":
+      return "upload";
+    default:
+      return hasAlbum ? "official_audio" : "upload";
+  }
+}
+
+/** One YouTube Music "song" or "video" row into a Track, or null. */
 function musicTrack(item) {
   const m = item?.musicResponsiveListItemRenderer;
   if (!m) return null;
@@ -138,20 +174,25 @@ function musicTrack(item) {
   const title = runs(m.flexColumns?.[0]).map((r) => r.text).join("").trim();
   if (!title) return null;
   const sub = runs(m.flexColumns?.[1]);
+  // Video rows lead with the channel: an artist page, or an uploader's channel.
   let artists = sub.filter((r) => pageType(r) === "MUSIC_PAGE_TYPE_ARTIST").map((r) => ({ name: r.text }));
   if (!artists.length && sub[0]?.text && !/^\s*•\s*$/.test(sub[0].text)) artists = [{ name: sub[0].text }];
   const albumRun = sub.find((r) => pageType(r) === "MUSIC_PAGE_TYPE_ALBUM");
-  const secs = seconds([...sub].reverse().find((r) => seconds(r.text))?.text);
+  // The "1M views" run is not a duration; only m:ss or h:mm:ss counts.
+  const secs = seconds([...sub].reverse().find((r) => !/views?\b/i.test(r.text ?? "") && seconds(r.text))?.text);
   const thumbs = m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? [];
   const big = thumbs[thumbs.length - 1];
+  const kind = kindOf(title, albumRun?.text, videoTypeOf(m), Boolean(albumRun));
+  const withAlbum = albumRun && (kind === "official_audio" || kind === "live");
   return {
     id,
     title,
     artists: artists.length ? artists : [{ name: "Unknown artist" }],
-    album: albumRun ? { id: albumRun.navigationEndpoint.browseEndpoint.browseId, title: albumRun.text } : undefined,
+    album: withAlbum ? { id: albumRun.navigationEndpoint.browseEndpoint.browseId, title: albumRun.text } : undefined,
     durationMs: secs ? secs * 1000 : undefined,
     artwork: artworkOf(big, id),
     url: `https://music.youtube.com/watch?v=${id}`,
+    kind,
   };
 }
 
@@ -277,23 +318,20 @@ export async function search(query) {
     out.tracks = [];
     return out;
   }
-  const isrc = query.isrc && query.title ? String(query.isrc).toUpperCase() : "";
-  const key = `search:${text.toLowerCase()}|${isrc}`;
+  // Search-box text stays one Songs request. A matcher search (title + artist)
+  // also asks the Videos results, for the "Switch source" screen.
+  const matcher = !(query.text && query.text.trim());
+  const key = `search2:${matcher ? "m" : "t"}:${text.toLowerCase()}`;
   let tracks = host.cache.get(key);
   if (tracks === undefined) {
-    // YouTube Music's ISRC lookup is hit and miss, so it runs alongside the
-    // normal search and only counts when its top song has the right title.
-    const [results, byIsrc] = await Promise.all([
+    const [songs, videos] = await Promise.all([
       musicSearch(text),
-      isrc ? musicSearch(isrc).catch(() => []) : Promise.resolve([]),
+      matcher ? musicSearch(text, VIDEOS_FILTER).catch(() => []) : Promise.resolve([]),
     ]);
-    tracks = results;
-    const top = byIsrc[0];
-    const want = norm(cleanQueryTitle(query.title));
-    const got = norm(top?.title);
-    if (top && want && got && (got.includes(want) || want.includes(got))) {
-      tracks = [{ ...top, isrc }, ...results.filter((t) => t.id !== top.id)];
-    }
+    const have = new Set(songs.map((t) => t.id));
+    // The core usually asks for about 10: the first 5 songs, then the videos, then the other songs.
+    const extra = videos.filter((t) => !have.has(t.id)).slice(0, 5);
+    tracks = [...songs.slice(0, 5), ...extra, ...songs.slice(5)];
     host.cache.set(key, tracks, tracks.length ? SEARCH_TTL : EMPTY_TTL);
   }
   out.tracks = tracks.slice(offset, offset + limit);
