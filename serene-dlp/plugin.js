@@ -13,6 +13,7 @@
 // sped_up, extended or upload (see kindOf).
 // Audio: YouTube's player API as the Apple Vision Pro app (VISIONOS). It needs
 // no proof token and no player-script decoding, only an anonymous visitor id.
+// The link must be opened with the same user agent (see streamBy and WAYS).
 // Client settings are taken from yt-dlp 2026.12.06 (public domain). When
 // YouTube changes something, check yt-dlp's yt_dlp/extractor/youtube/_base.py.
 //
@@ -32,6 +33,28 @@ const VISION = {
     osVersion: "26.5.23O471",
   },
 };
+// Second way in when links from the first are refused: YouTube's creator app.
+const PRODUCER = {
+  id: "92",
+  ua: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+  client: {
+    clientName: "IOS_PRODUCER",
+    clientVersion: "0.147.945",
+    deviceMake: "Apple",
+    deviceModel: "iPhone16,2",
+    osName: "iPhone",
+    osVersion: "18.3.2.22D82",
+  },
+};
+// The ways to get a song's audio, tried in turn. A song asked for again soon
+// after a link was given means that link failed (the app drops it), so the
+// next way is used.
+const WAYS = [
+  { app: VISION, hls: false },
+  { app: PRODUCER, hls: false },
+  { app: VISION, hls: true },
+];
+const WAY_TTL = 15 * 60;
 // YouTube Music search filters: "Songs" and "Videos".
 const SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
 const VIDEOS_FILTER = "EgWKAQIQAWoMEA4QChADEAQQCRAF";
@@ -411,19 +434,19 @@ export async function search(query) {
 // Streams
 // ---------------------------------------------------------------------------
 
-/** Ask YouTube for a video's audio as the Vision Pro app. */
-function visionPlayer(id, vd) {
+/** Ask YouTube for a video's audio as one of its apps. */
+function askPlayer(app, id, vd) {
   return postJson(
     "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
     {
-      "user-agent": VISION.ua,
+      "user-agent": app.ua,
       origin: "https://www.youtube.com",
-      "x-youtube-client-name": VISION.id,
-      "x-youtube-client-version": VISION.client.clientVersion,
+      "x-youtube-client-name": app.id,
+      "x-youtube-client-version": app.client.clientVersion,
       "x-goog-visitor-id": vd,
     },
     {
-      context: { client: { ...VISION.client, userAgent: VISION.ua, visitorData: vd, hl: "en", gl: region() } },
+      context: { client: { ...app.client, userAgent: app.ua, visitorData: vd, hl: "en", gl: region() } },
       videoId: id,
       contentCheckOk: true,
       racyCheckOk: true,
@@ -517,33 +540,49 @@ export async function resolveStream(request) {
   const hit = host.cache.get(key);
   if (hit && hit.expiresAt - now > 20 * 60 * 1000) return hit;
 
-  let got;
-  try {
-    got = audioFrom(await visionPlayer(id, await visitorData()));
-  } catch (e) {
-    if (e.final) return null;
-    if (e.code !== "auth") throw e;
-    // A stale or flagged visitor id: get a fresh one and try once more.
+  const wayKey = `way:${id}:${quality}`;
+  const first = Number(host.cache.get(wayKey) ?? 0) % WAYS.length;
+  let stream = null;
+  let error = null;
+  for (let i = 0; i < WAYS.length && !stream; i++) {
+    const n = (first + i) % WAYS.length;
     try {
-      got = audioFrom(await visionPlayer(id, await visitorData(true)));
-    } catch (e2) {
-      if (e2.final) return null;
-      throw e2;
+      stream = await streamBy(WAYS[n], id, quality, now);
+      if (stream) host.cache.set(wayKey, n + 1, WAY_TTL);
+    } catch (e) {
+      if (e.final) return null;
+      // The first way's reason is the one worth telling.
+      error = error ?? e;
+      // Only "this app gets nothing" is worth another app; a dead connection is not.
+      if (!["auth", "bad_response"].includes(e.code)) throw e;
     }
   }
-
-  let stream;
-  const a = pickAudio(got.audio, quality);
-  if (a) {
-    stream = { url: a.url, format: a.format, bitrateKbps: a.kbps, expiresAt: expiryOf(a.url, now) };
-  } else if (got.hls) {
-    const h = await hlsAudio(got.hls, quality);
-    if (!h) return null;
-    stream = { ...h, expiresAt: expiryOf(got.hls, now) };
-  } else {
-    throw fail("bad_response", "YouTube gave no audio formats");
+  if (!stream) {
+    if (error) throw error;
+    return null;
   }
   const ttl = Math.floor((stream.expiresAt - now) / 1000) - 30 * 60;
   if (ttl > 60) host.cache.set(key, stream, Math.min(ttl, 2 * 3600));
   return stream;
+}
+
+/** One way to a song's audio. Null when there is no audio that way. */
+async function streamBy(way, id, quality, now) {
+  let got;
+  try {
+    got = audioFrom(await askPlayer(way.app, id, await visitorData()));
+  } catch (e) {
+    if (e.code !== "auth") throw e;
+    // A stale or flagged visitor id: get a fresh one and try once more.
+    got = audioFrom(await askPlayer(way.app, id, await visitorData(true)));
+  }
+  // YouTube refuses (403) a link opened by another app than the one that asked for it.
+  const headers = { "user-agent": way.app.ua };
+  const a = way.hls && got.hls ? null : pickAudio(got.audio, quality);
+  if (a) return { url: a.url, format: a.format, bitrateKbps: a.kbps, expiresAt: expiryOf(a.url, now), headers };
+  if (got.hls) {
+    const h = await hlsAudio(got.hls, quality);
+    return h && { ...h, expiresAt: expiryOf(got.hls, now), headers };
+  }
+  throw fail("bad_response", "YouTube gave no audio formats");
 }
