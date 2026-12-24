@@ -11,6 +11,8 @@
 // to 5 of them after the songs, for the "Switch source" screen. Every track
 // carries a `kind`: official_audio, music_video, live, lyric_video, remix, cover,
 // sped_up, extended or upload (see kindOf).
+// A wider search (`uploads`, when the normal one finds nothing good) also
+// reads YouTube's own video search, for songs other people put online.
 // Audio: YouTube's player API as the Apple Vision Pro app (VISIONOS). It needs
 // no proof token and no player-script decoding, only an anonymous visitor id.
 // The link must be opened with the same user agent (see streamBy and WAYS).
@@ -322,6 +324,76 @@ async function musicSearch(text, params = SONGS_FILTER, queryArtist = "", queryT
     .filter((t) => t && !seen.has(t.id) && seen.add(t.id));
 }
 
+/** YouTube's own search, videos only: finds uploads YouTube Music leaves out. */
+const WEB = { name: "WEB", id: "1", version: "2.20260707.01.00" };
+const WEB_VIDEOS = "EgIQAQ==";
+
+/** One plain YouTube search row into a Track, or null. */
+function videoTrack(item, queryArtist, queryTitle) {
+  const v = item?.videoRenderer;
+  if (!VIDEO_ID.test(v?.videoId ?? "")) return null;
+  const title = (v.title?.runs ?? []).map((r) => r.text).join("").trim();
+  const secs = seconds(v.lengthText?.simpleText);
+  if (!title || !secs) return null; // no length: a live stream or a premiere
+  const by = (v.ownerText ?? v.longBylineText)?.runs?.[0]?.text?.trim() || "Unknown artist";
+  const x = { title, hasAlbum: false, channel: by, names: [by] };
+  const thumbs = v.thumbnail?.thumbnails ?? [];
+  return {
+    id: v.videoId,
+    title,
+    artists: [{ name: by }],
+    durationMs: secs * 1000,
+    artwork: artworkOf(thumbs[thumbs.length - 1], v.videoId),
+    url: `https://www.youtube.com/watch?v=${v.videoId}`,
+    kind: kindOf(x, queryArtist, queryTitle),
+  };
+}
+
+async function videoSearch(text, queryArtist = "", queryTitle = "") {
+  const body = await postJson(
+    "https://www.youtube.com/youtubei/v1/search?prettyPrint=false",
+    {
+      "user-agent": WEB_UA,
+      origin: "https://www.youtube.com",
+      "x-youtube-client-name": WEB.id,
+      "x-youtube-client-version": WEB.version,
+    },
+    {
+      context: { client: { clientName: WEB.name, clientVersion: WEB.version, hl: "en", gl: region() } },
+      query: text,
+      params: WEB_VIDEOS,
+    },
+  );
+  const sections =
+    body?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents ?? [];
+  return sections
+    .flatMap((s) => s.itemSectionRenderer?.contents ?? [])
+    .map((item) => videoTrack(item, queryArtist, queryTitle))
+    .filter(Boolean);
+}
+
+/** A wider search: YouTube Music's songs and videos and YouTube's own videos, in turns. */
+async function withUploads(text, query) {
+  const asked = await Promise.allSettled([
+    videoSearch(text, query.artist, query.title),
+    musicSearch(text, VIDEOS_FILTER, query.artist, query.title),
+    musicSearch(text, SONGS_FILTER, query.artist, query.title),
+  ]);
+  const lists = asked.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (!lists.length) throw asked[0].reason;
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; lists.some((l) => i < l.length); i++) {
+    for (const l of lists) {
+      if (l[i] && !seen.has(l[i].id)) {
+        seen.add(l[i].id);
+        out.push(l[i]);
+      }
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Other versions (remixes, slowed, sped up, live, covers)
 // ---------------------------------------------------------------------------
@@ -408,6 +480,16 @@ export async function search(query) {
   const text = queryText(query);
   if (!text) {
     out.tracks = [];
+    return out;
+  }
+  if (query.uploads) {
+    const ukey = `uploads:${text.toLowerCase()}`;
+    let found = host.cache.get(ukey);
+    if (found === undefined) {
+      found = await withUploads(text, query);
+      host.cache.set(ukey, found, found.length ? SEARCH_TTL : EMPTY_TTL);
+    }
+    out.tracks = found.slice(offset, offset + limit);
     return out;
   }
   // Search-box text stays one Songs request. A matcher search (title + artist)
