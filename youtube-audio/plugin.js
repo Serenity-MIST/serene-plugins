@@ -56,23 +56,39 @@ function serverOrder(job, setting = host.settings.server) {
   return SERVERS.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s);
 }
 
+async function tryOne(job, s, fn) {
+  try {
+    const out = await fn(s);
+    host.cache.set(`good:${job}`, s.host, GOOD_TTL);
+    host.cache.delete(`bad:${job}:${s.host}`);
+    return out;
+  } catch (e) {
+    if (!(e && e.final)) {
+      host.cache.set(`bad:${job}:${s.host}`, true, BAD_TTL);
+      host.log("warn", `${s.host} failed for ${job}: ${e && e.message}`);
+    }
+    throw e;
+  }
+}
+
 /**
  * Run `fn(server)` on each server in turn until one returns. A thrown error
  * with `final: true` stops the loop (the song itself is missing, not the server).
  */
 async function tryServers(job, fn) {
   let last;
-  for (const s of serverOrder(job)) {
+  const order = serverOrder(job);
+  while (order.length) {
+    // An audio link can take one server 20 s, too long to wait for each in
+    // turn: ask two at once and take the first that answers.
+    const now = order.splice(0, job === "stream" ? 2 : 1);
     try {
-      const out = await fn(s);
-      host.cache.set(`good:${job}`, s.host, GOOD_TTL);
-      host.cache.delete(`bad:${job}:${s.host}`);
-      return out;
+      return await Promise.any(now.map((s) => tryOne(job, s, fn)));
     } catch (e) {
-      if (e && e.final) throw e;
-      last = e;
-      host.cache.set(`bad:${job}:${s.host}`, true, BAD_TTL);
-      host.log("warn", `${s.host} failed for ${job}: ${e && e.message}`);
+      const all = e?.errors ?? [e];
+      const final = all.find((x) => x && x.final);
+      if (final) throw final;
+      last = all[all.length - 1];
     }
   }
   throw fail(last?.code === "timeout" ? "timeout" : "network", `No YouTube server worked (${last && last.message})`);

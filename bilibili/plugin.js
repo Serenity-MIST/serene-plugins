@@ -250,7 +250,11 @@ async function searchPage(keyword) {
     const key = await mixinKey(attempt > 0);
     const url = `${API}/x/web-interface/wbi/search/type?${signedQuery({ search_type: "video", keyword, page: 1 }, key)}`;
     const json = await apiGet(url);
-    if (json?.code === 0) return json.data?.result ?? [];
+    if (json?.code === 0) {
+      // "Please check you are human" comes as a good answer without results.
+      if (!json.data?.result && json.data?.v_voucher) throw fail("rate_limited", "Bilibili asks for a check");
+      return json.data?.result ?? [];
+    }
     // -403: the signature or keys were refused. Fetch fresh keys once.
     if (json?.code !== -403 || attempt > 0) throw fail("bad_response", `Bilibili search answered code ${json?.code}`);
   }

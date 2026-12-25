@@ -3,7 +3,7 @@
   "sdk": 1,
   "id": "serene.listenbrainz",
   "name": "ListenBrainz",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Better picks: similar songs and similar artists from what ListenBrainz listeners play together, for mixes and radio. Free and open, no key needed.",
   "author": "Serenity-MIST",
   "homepage": "https://github.com/Serenity-MIST/serene-plugins",

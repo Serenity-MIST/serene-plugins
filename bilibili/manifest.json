@@ -3,7 +3,7 @@
   "sdk": 1,
   "id": "serene.bilibili",
   "name": "Bilibili audio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Plays the audio track of Bilibili videos (user uploads: covers, live clips, re-uploads; mostly Chinese). No login. Bilibili's API robots.txt disallows automated access, and Bilibili's terms may not allow this. Use at your own risk.",
   "author": "Serenity-MIST",
   "homepage": "https://github.com/Serenity-MIST/serene-plugins",

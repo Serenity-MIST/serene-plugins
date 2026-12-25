@@ -64,10 +64,12 @@ const VIDEOS_FILTER = "EgWKAQIQAWoMEA4QChADEAQQCRAF";
 const REQUEST_TIMEOUT_MS = 15000;
 const SEARCH_TTL = 24 * 3600;
 const EMPTY_TTL = 3 * 3600;
+// An answer with a part missing, because one of its searches failed.
+const PARTIAL_TTL = 10 * 60;
 const VISITOR_TTL = 6 * 3600;
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const BOT = /bot|sign in to confirm you/i;
+const BOT = /\bbot\b|sign in to confirm you(?!r age)/i;
 const GONE = /unavailable|private|removed|deleted|terminated|does not exist|not available/i;
 
 function fail(code, message, final = false) {
@@ -75,7 +77,7 @@ function fail(code, message, final = false) {
 }
 
 function region() {
-  const r = String(host.env?.region ?? "").toUpperCase();
+  const r = String(host.env?.country ?? "").toUpperCase();
   return /^[A-Z]{2}$/.test(r) ? r : "US";
 }
 
@@ -208,6 +210,17 @@ function sameSong(rowTitle, queryTitle) {
   return ` ${have} `.includes(` ${want} `) || ` ${want} `.includes(` ${have} `);
 }
 
+/** `text` without the first mention of the searched song's plain name. */
+function withoutName(text, queryTitle) {
+  const all = String(text ?? "");
+  const name = cleanQueryTitle(queryTitle).replace(/\s*[([].*$/, "").replace(/\s+-\s.*$/, "").trim();
+  const at = name ? all.toLowerCase().indexOf(name.toLowerCase()) : -1;
+  if (at < 0) return all;
+  const letter = (c) => /[\p{L}\p{N}]/u.test(c ?? "");
+  if (letter(all[at - 1]) || letter(all[at + name.length])) return all;
+  return `${all.slice(0, at)} ${all.slice(at + name.length)}`;
+}
+
 /**
  * official_audio | music_video | live | lyric_video | remix | cover | sped_up | extended | upload
  *
@@ -218,7 +231,9 @@ function sameSong(rowTitle, queryTitle) {
  * the artist searched for, or empty when unknown (search-box text).
  */
 function kindOf(x, queryArtist, queryTitle = "") {
-  const { title, albumTitle, hasAlbum, channel, channelType, names } = x;
+  const { albumTitle, hasAlbum, channel, channelType, names } = x;
+  // Words of the song's own name ("Long Live", "Flip") say nothing about the version.
+  const title = withoutName(x.title, queryTitle);
   const known = nameList(queryArtist).length > 0;
   const topic = /\s-\stopic\s*$/i.test(channel ?? "");
   const match = known && (artistMatches(names, queryArtist) || (topic && artistMatches([channel], queryArtist)));
@@ -232,13 +247,13 @@ function kindOf(x, queryArtist, queryTitle = "") {
   if (LYRIC_VIDEO.test(title) || /\blyrics?\b/i.test(lastBracket)) return "lyric_video";
   if (SPED_UP.test(title)) return "sped_up";
   if (EXTENDED.test(title)) return "extended";
-  if (LIVE.test(title) || LIVE_WORD.test(albumTitle ?? "")) return "live";
+  if (LIVE.test(title) || LIVE_WORD.test(withoutName(albumTitle, queryTitle))) return "live";
   if (REMIX.test(title)) return "remix";
   // A karaoke album is a karaoke record, even under the artist's own name.
   if ((COVER_WORDS.test(title) && !match) || /\bkaraoke\b/i.test(albumTitle ?? "")) return "cover";
   // Someone else's recording of the same song, sold as a song or a video.
   // Another artist with another song's title is not a cover: it's an upload.
-  if (known && !match && (atv || omv)) return sameSong(title, queryTitle) ? "cover" : "upload";
+  if (known && !match && (atv || omv)) return sameSong(x.title, queryTitle) ? "cover" : "upload";
   const artistPage = channelType === "MUSIC_PAGE_TYPE_ARTIST";
   if (artistPage && ((omv && (match || !known)) || OFFICIAL_VIDEO.test(title))) return "music_video";
   if (atv && (!known || match || topic || OFFICIAL_AUDIO.test(title))) return "official_audio";
@@ -417,18 +432,20 @@ async function otherVersions(query) {
   const artist = String(query.artist ?? "").trim();
   const want = norm(title);
   const who = norm(artist);
-  if (!want) return [];
+  if (!want) return { found: [], whole: true };
   const base = [title, artist].filter(Boolean).join(" ");
   // Each kind shows up under a different search, so ask a few at once.
-  const lists = await Promise.all(
+  const asked = await Promise.allSettled(
     [
       [base, SONGS_FILTER],
       [`${base} remix`, SONGS_FILTER],
       [`${base} live acoustic`, SONGS_FILTER],
       [`${base} slowed reverb`, VIDEOS_FILTER],
       [`${base} sped up`, VIDEOS_FILTER],
-    ].map(([text, params]) => musicSearch(text, params, artist, title).catch(() => [])),
+    ].map(([text, params]) => musicSearch(text, params, artist, title)),
   );
+  const lists = asked.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (!lists.length) throw asked[0].reason;
   const keep = (t) => {
     if (!` ${norm(t.title)} `.includes(` ${want} `)) return false;
     if (NOT_A_VERSION.test(t.title)) return false;
@@ -451,7 +468,7 @@ async function otherVersions(query) {
       }
     }
   }
-  return out;
+  return { found: out, whole: lists.length === asked.length };
 }
 
 export async function search(query) {
@@ -470,8 +487,9 @@ export async function search(query) {
     const vkey = `versions:${lower(query.title)}|${lower(query.artist)}`;
     let found = host.cache.get(vkey);
     if (found === undefined) {
-      found = await otherVersions(query);
-      host.cache.set(vkey, found, found.length ? SEARCH_TTL : EMPTY_TTL);
+      const got = await otherVersions(query);
+      found = got.found;
+      host.cache.set(vkey, found, !got.whole ? PARTIAL_TTL : found.length ? SEARCH_TTL : EMPTY_TTL);
     }
     out.tracks = found.slice(offset, offset + limit);
     return out;
@@ -498,15 +516,16 @@ export async function search(query) {
   const key = `search2:${matcher ? "m" : "t"}:${text.toLowerCase()}`;
   let tracks = host.cache.get(key);
   if (tracks === undefined) {
+    let whole = true;
     const [songs, videos] = await Promise.all([
       musicSearch(text, SONGS_FILTER, query.artist, query.title),
-      matcher ? musicSearch(text, VIDEOS_FILTER, query.artist, query.title).catch(() => []) : Promise.resolve([]),
+      matcher ? musicSearch(text, VIDEOS_FILTER, query.artist, query.title).catch(() => ((whole = false), [])) : Promise.resolve([]),
     ]);
     const have = new Set(songs.map((t) => t.id));
     // The core usually asks for about 10: the first 5 songs, then the videos, then the other songs.
     const extra = videos.filter((t) => !have.has(t.id)).slice(0, 5);
     tracks = [...songs.slice(0, 5), ...extra, ...songs.slice(5)];
-    host.cache.set(key, tracks, tracks.length ? SEARCH_TTL : EMPTY_TTL);
+    host.cache.set(key, tracks, !whole ? PARTIAL_TTL : tracks.length ? SEARCH_TTL : EMPTY_TTL);
   }
   out.tracks = tracks.slice(offset, offset + limit);
   return out;
@@ -565,7 +584,16 @@ function audioFrom(reply) {
       drc: Boolean(f.isDrc) || /drc/i.test(String(f.xtags ?? "")),
     }))
     .filter((a) => a.format);
-  return { audio, hls: typeof sd.hlsManifestUrl === "string" ? sd.hlsManifestUrl : "" };
+  const loudnessLufs = loudnessOf(reply.playerConfig?.audioConfig);
+  return { audio, loudnessLufs, hls: typeof sd.hlsManifestUrl === "string" ? sd.hlsManifestUrl : "" };
+}
+
+/** How loud YouTube says the song is, in LUFS: straight, or as dB above -14. */
+function loudnessOf(config) {
+  const own = config?.perceptualLoudnessDb;
+  const over = config?.loudnessDb;
+  const lufs = Number.isFinite(own) ? own : Number.isFinite(over) ? over - 14 : undefined;
+  return lufs > -60 && lufs < 0 ? lufs : undefined;
 }
 
 /**
@@ -659,12 +687,12 @@ async function streamBy(way, id, quality, now) {
     got = audioFrom(await askPlayer(way.app, id, await visitorData(true)));
   }
   // YouTube refuses (403) a link opened by another app than the one that asked for it.
-  const headers = { "user-agent": way.app.ua };
+  const same = { headers: { "user-agent": way.app.ua }, loudnessLufs: got.loudnessLufs };
   const a = way.hls && got.hls ? null : pickAudio(got.audio, quality);
-  if (a) return { url: a.url, format: a.format, bitrateKbps: a.kbps, expiresAt: expiryOf(a.url, now), headers };
+  if (a) return { url: a.url, format: a.format, bitrateKbps: a.kbps, expiresAt: expiryOf(a.url, now), ...same };
   if (got.hls) {
     const h = await hlsAudio(got.hls, quality);
-    return h && { ...h, expiresAt: expiryOf(got.hls, now), headers };
+    return h && { ...h, expiresAt: expiryOf(got.hls, now), ...same };
   }
   throw fail("bad_response", "YouTube gave no audio formats");
 }

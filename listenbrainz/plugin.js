@@ -35,8 +35,12 @@ async function getJson(url) {
   }
 }
 
+// "Come Together - Remastered 2009", "... - 2019 Remaster"
+const REMASTER_TAIL = /\s+-\s+[^-]*remaster.*$/i;
+
 function norm(s) {
   return String(s ?? "")
+    .replace(REMASTER_TAIL, "")
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -60,7 +64,10 @@ async function recordingIds(title, artist) {
   const hit = cached(key);
   if (Array.isArray(hit)) return hit;
   // The search does badly with "(feat. ...)" and remaster tags, so leave them out.
-  const plain = String(title).replace(/\s*[([][^)\]]*(feat|ft\.|with |remaster)[^)\]]*[)\]]/gi, "").trim();
+  const plain = String(title)
+    .replace(/\s*[([][^)\]]*(feat|ft\.|with |remaster)[^)\]]*[)\]]/gi, "")
+    .replace(REMASTER_TAIL, "")
+    .trim();
   const q = encodeURIComponent(`${artist ?? ""} ${plain}`.trim());
   const rows = await getJson(`${LABS}/recording-search/json?query=${q}`);
   const t = norm(title);
