@@ -160,7 +160,7 @@
     {
       "id": "serene.youtube-audio",
       "name": "YouTube audio (Invidious / Piped)",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "description": "Audio source: finds each song on YouTube through public Invidious and Piped servers and plays its audio track. Song info still comes from your metadata plugins. Using YouTube this way may break YouTube's terms; servers come and go.",
       "kinds": [
         "source"
@@ -174,20 +174,20 @@
         },
         {
           "path": "manifest.json",
-          "sha256": "38a4ea2d54e1bcb452f997f2b1f775b51c08e3c4485a797235013fa58c0b606a",
+          "sha256": "2ac28b215a6a37725e6c2a1956cb692ea4aca2e91ddecc9d39a506d6eaf711b9",
           "size": 1363
         },
         {
           "path": "plugin.js",
-          "sha256": "45a4435be4e3f3f1dd5bb542dd2d1dc59bbd3bd208ac6fc3f6ac7fb18a148da6",
-          "size": 12533
+          "sha256": "079958147cefe0b8baee9d9f0525e7b280273e1b9ec46afefe5dbc82cd25aca0",
+          "size": 12959
         }
       ]
     },
     {
       "id": "serene.dlp",
       "name": "Serene DLP",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "description": "Audio source: plays each song straight from YouTube Music, the way yt-dlp does. Offers official audio first, then music videos and uploads as other choices, and finds remixes, slowed, sped up, live and cover versions. No middle server. May break YouTube's terms.",
       "kinds": [
         "source"
@@ -201,13 +201,13 @@
         },
         {
           "path": "manifest.json",
-          "sha256": "7c23e513f64d3c6a9e5e87bf614731ef6a7753394b477006b2ef310dceaace41",
+          "sha256": "70d912b4a5cc4baa96fdde099bc2e48dacda0dce8bb01449f53f5d268e8eb426",
           "size": 743
         },
         {
           "path": "plugin.js",
-          "sha256": "f988d9f04f4715ab7032d80d5b6bddfb9b0248669ce820379683d8afa0011bf4",
-          "size": 29711
+          "sha256": "383a899b41f43cdfcc808a0ee6c32fd6ab85cedfdbe16baf62443374661b2ac9",
+          "size": 30175
         }
       ]
     },

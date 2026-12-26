@@ -3,7 +3,7 @@
   "sdk": 1,
   "id": "serene.youtube-audio",
   "name": "YouTube audio (Invidious / Piped)",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Audio source: finds each song on YouTube through public Invidious and Piped servers and plays its audio track. Song info still comes from your metadata plugins. Using YouTube this way may break YouTube's terms; servers come and go.",
   "author": "Serenity-MIST",
   "homepage": "https://github.com/Serenity-MIST/serene-plugins",

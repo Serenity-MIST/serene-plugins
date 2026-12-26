@@ -223,6 +223,12 @@ function formatOf(mime) {
   return "";
 }
 
+/** "Stable volume" copies say so in their link too (`xtags=drc%3D1`). Servers in between often drop the field that says it. */
+function squeezed(url) {
+  const tags = String(url).match(/[?&/]xtags[=/]([^&/]*)/i)?.[1] ?? "";
+  return /drc/i.test(tags);
+}
+
 /** Invidious /api/v1/videos audio formats into a common shape. */
 function invidiousAudio(body, h) {
   return (body?.adaptiveFormats ?? [])
@@ -232,7 +238,7 @@ function invidiousAudio(body, h) {
       format: formatOf(f.type),
       kbps: Math.round(Number(f.bitrate) / 1000) || undefined,
       original: f.audioTrack ? Boolean(f.audioTrack.audioIsDefault) : true,
-      drc: /drc/i.test(String(f.audioQuality ?? "")) || Boolean(f.isDrc),
+      drc: /drc/i.test(String(f.audioQuality ?? "")) || Boolean(f.isDrc) || squeezed(f.url),
     }))
     .filter((a) => a.url && a.format);
 }
@@ -245,7 +251,7 @@ function pipedAudio(body, h) {
       format: formatOf(a.mimeType),
       kbps: Math.round(Number(a.bitrate) / 1000) || undefined,
       original: a.audioTrackType ? /original/i.test(a.audioTrackType) : true,
-      drc: Boolean(a.isDrc) || /drc/i.test(String(a.quality ?? "")),
+      drc: Boolean(a.isDrc) || /drc/i.test(String(a.quality ?? "")) || squeezed(a.url),
     }))
     .filter((a) => a.url && a.format);
 }
@@ -323,6 +329,7 @@ export async function resolveStream(request) {
   }
   const a = pickAudio(audio, quality);
   if (!a) return null;
+  host.log("info", `copy of ${id}: ${a.format} ${a.kbps ?? "?"} kbps, stable volume: ${a.drc ? "yes" : "no"}, of ${audio.length}`);
   const stream = {
     url: a.url,
     format: a.format,

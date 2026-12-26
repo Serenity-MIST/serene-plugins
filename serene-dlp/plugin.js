@@ -562,6 +562,12 @@ function formatOf(mime) {
   return "";
 }
 
+/** "Stable volume" copies say so in their link too (`xtags=drc%3D1`). Servers in between often drop the field that says it. */
+function squeezed(url) {
+  const tags = String(url).match(/[?&/]xtags[=/]([^&/]*)/i)?.[1] ?? "";
+  return /drc/i.test(tags);
+}
+
 /** Player reply into { audio: [...], hls }. Throws when the video can't be played. */
 function audioFrom(reply) {
   const ps = reply?.playabilityStatus ?? {};
@@ -581,7 +587,7 @@ function audioFrom(reply) {
       format: formatOf(f.mimeType),
       kbps: Math.round(Number(f.bitrate) / 1000) || undefined,
       original: f.audioTrack ? Boolean(f.audioTrack.audioIsDefault) : true,
-      drc: Boolean(f.isDrc) || /drc/i.test(String(f.xtags ?? "")),
+      drc: Boolean(f.isDrc) || /drc/i.test(String(f.xtags ?? "")) || squeezed(f.url),
     }))
     .filter((a) => a.format);
   const loudnessLufs = loudnessOf(reply.playerConfig?.audioConfig);
@@ -689,6 +695,7 @@ async function streamBy(way, id, quality, now) {
   // YouTube refuses (403) a link opened by another app than the one that asked for it.
   const same = { headers: { "user-agent": way.app.ua }, loudnessLufs: got.loudnessLufs };
   const a = way.hls && got.hls ? null : pickAudio(got.audio, quality);
+  host.log("info", a ? `copy of ${id}: ${a.format} ${a.kbps ?? "?"} kbps, stable volume: ${a.drc ? "yes" : "no"}, of ${got.audio.length}` : `copy of ${id}: hls ${got.hls ? "yes" : "no"}`);
   if (a) return { url: a.url, format: a.format, bitrateKbps: a.kbps, expiresAt: expiryOf(a.url, now), ...same };
   if (got.hls) {
     const h = await hlsAudio(got.hls, quality);
